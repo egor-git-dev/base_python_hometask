@@ -4,10 +4,11 @@ from datetime import date
 from bs4 import BeautifulSoup
 
 
-def parse_page_links(html: str, start_date: date, end_date: date, url: str):
+def get_reports(html: str, start_date: date, end_date: date) -> list[tuple[str, date]]:
     """
-    Парсит ссылки на бюллетени с одной страницы:
-    <a class="accordeon-inner__item-title link xls" href="/upload/reports/oil_xls/oil_xls_20240101_test.xls">link1</a>
+    Возвращает список ссылок на отчёты из HTML за указанный диапазон дат.
+    Каждый элемент — кортеж (url, date), где url — URL отчёта,
+    date — дата, извлечённая из имени файла.
     """
     results = []
     soup = BeautifulSoup(html, "html.parser")
@@ -19,18 +20,33 @@ def parse_page_links(html: str, start_date: date, end_date: date, url: str):
             continue
 
         href = href.split("?")[0]
-        if "/upload/reports/oil_xls/oil_xls_" not in href or not href.endswith(".xls"):
+        if not is_oil_report_link(href):
             continue
 
-        try:
-            date = href.split("oil_xls_")[1][:8]
-            file = datetime.datetime.strptime(date, "%Y%m%d").date()
-            if start_date <= file <= end_date:
-                u = href if href.startswith("http") else f"https://spimex.com{href}"
-                results.append((u, file))
-            else:
-                print(f"Ссылка {href} вне диапазона дат")
-        except Exception as e:
-            print(f"Не удалось извлечь дату из ссылки {href}: {e}")
+        report_date = extract_date_from_href(href)
+        if report_date is None:
+            continue
+        if start_date <= report_date <= end_date:
+            report_url = build_absolute_url(href)
+            results.append((report_url, report_date))
 
     return results
+
+
+def is_oil_report_link(href: str | None) -> bool:
+    return href is not None and "/upload/reports/oil_xls/oil_xls_" in href and href.endswith(".xls")
+
+    
+def extract_date_from_href(href: str) -> date | None:
+    href_parts = href.split("oil_xls_")
+    if len(href_parts) == 2:
+        try:
+            return datetime.datetime.strptime(href_parts[1][:8], "%Y%m%d").date()
+        except ValueError:
+            return None
+    return None
+
+
+def build_absolute_url(href: str) -> str:
+    return href if href.startswith("http") else f"https://spimex.com{href}"
+    
